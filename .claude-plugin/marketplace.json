@@ -1,0 +1,13 @@
+{
+  "name": "claude-clawd",
+  "owner": {
+    "name": "Lucasbk38"
+  },
+  "plugins": [
+    {
+      "name": "clawd",
+      "source": "./",
+      "description": "Clawd lives in a small landscape above the prompt: he codes, fights bugs and plays chess with friends, in seasonal outfits (/clawd)"
+    }
+  ]
+}

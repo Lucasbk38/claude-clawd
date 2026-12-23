@@ -1,0 +1,12 @@
+{
+  "name": "clawd",
+  "version": "0.3.0",
+  "description": "Clawd lives in a small landscape above the prompt: he codes, fights bugs and plays chess with friends, in seasonal outfits (/clawd)",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "Lucasbk38"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/Lucasbk38/claude-clawd",
+  "repository": "https://github.com/Lucasbk38/claude-clawd"
+}
