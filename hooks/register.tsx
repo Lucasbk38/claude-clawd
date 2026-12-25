@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { Asked, ClawdProps } from '../types'
-import { ACTS, actOf } from './acts'
+import { ACTS, actOf, GROUPS } from './acts'
 import { LOW, TALL } from './scene'
 import { SKINS, skinAt } from './skins'
 
@@ -14,7 +14,8 @@ const asked = atom({ plugin: 'clawd', key: 'asked' } as const, { act: 'read', n:
 const MIN_COLUMNS = 30
 /** Rows left to the prompt's own bands before he takes his tall strip. */
 const ROOMY = 12
-const HELP = `Outfits: auto, ${Object.keys(SKINS).join(', ')}. Scenes: ${Object.keys(ACTS).join(', ')}. Hide him with /clawd off.`
+const SCENES = Object.entries(GROUPS).map(([theme, acts]) => `  ${theme}: ${Object.keys(acts).join(', ')}`).join('\n')
+const HELP = `Scenes (/clawd <name>):\n${SCENES}\nOutfits: auto, ${Object.keys(SKINS).join(', ')}.\nHide him with /clawd off.`
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {

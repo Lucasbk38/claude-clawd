@@ -51,15 +51,16 @@ test('left alone he plays every leisure scene, at work the working ones', () => 
     const random = dice()
     const acts = new Set<string>()
     let s = START
-    for (let i = 0; i < 40_000; i++) {
+    for (let i = 0; i < 90_000; i++) {
       s = step({ ...s, idle: 0 }, w, random)
       if (s.phase === 'play') acts.add(s.act)
     }
 
     return [...acts].sort().join()
   }
-  expect(seen(world())).toBe('ball,campfire,chess,dance,fish,read,shovel')
-  expect(seen(world({ isWorking: true }))).toBe('build,code,fight')
+  const all = Object.keys(ACTS).filter(name => name !== 'sleep').sort()
+  expect(seen(world())).toBe(all.filter(name => !ACTS[name]!.isWorkOnly).join())
+  expect(seen(world({ isWorking: true }))).toBe(all.filter(name => ACTS[name]!.isWork).join())
   expect(choices(world({ month: 7 })).includes('shovel')).toBe(false)
   expect(choices(world({ columns: 31 })).includes('chess')).toBe(false)
 })

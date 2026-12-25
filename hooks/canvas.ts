@@ -7,6 +7,8 @@ export const PALETTE: Record<string, string> = {
   o: '#f08a3c', h: '#ffa65c', s: '#d06c26', O: '#f5a03f', H: '#ffbd66', S: '#d8801f', q: '#e8743a', Q: '#fa9057', z: '#c45a24', e: '#26130a',
   r: '#e03c31', R: '#a82a22', w: '#f7f4ec', W: '#cfd6e0', b: '#9a6636', B: '#6e4522', y: '#ffd54a', Y: '#fff2a8', g: '#4caf50', G: '#2e7d3a',
   u: '#4a90d9', U: '#2f6db0', p: '#a56be0', P: '#ff8fb1', k: '#23202b', K: '#45404f', l: '#8a9099', L: '#5b616b', f: '#ff6a1f',
+  // the other scenes' colours
+  n: '#e8bd7c', N: '#b9854c', v: '#c8d2dc', V: '#909cae', c: '#8fe6ff', j: '#a6e86a', m: '#3b4a8c', M: '#6d3f9c', x: '#4a352a', X: '#6b4d3b',
 }
 
 export const canvas = (width: number, height: number, fill: string): Canvas =>

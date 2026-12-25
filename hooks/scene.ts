@@ -1,8 +1,9 @@
 import { ACTS, clawd, HALF } from './acts'
-import type { Actor } from './acts'
+import type { Actor, Place } from './acts'
 import { rows, spot } from './canvas'
 import type { Brush, Canvas, Run } from './canvas'
-import { backdrop, garland, GROUND, heavens, snowfall } from './scenery'
+import { scenery, view, wipe } from './places'
+import { garland, GROUND } from './scenery'
 import type { Sky } from './scenery'
 import { friendSkin } from './skins'
 
@@ -10,6 +11,10 @@ export const TALL = 8
 export const LOW = 6
 const SLEEPS_AFTER = 3000
 const HOP = 9
+/** Ticks the change of place takes. */
+export const WIPE = 10
+/** Ticks before the scene that suits the tool may come back. */
+const HINT_GAP = 4
 
 type Way = 1 | -1
 type Friend = { x: number; goal: number; way: Way; who: Actor }
@@ -41,9 +46,15 @@ export type Scene = {
   idle: number
   hop: number
   asked: number
+  /** What shows behind, what showed before, and the ticks left of the change. */
+  place: Place
+  from: Place
+  wipe: number
+  /** The scenes shown, the latest last. */
+  seen: string[]
 }
 
-export const START: Scene = { tick: 0, x: -1, way: 1, act: 'read', phase: 'walk', goal: 0, facing: 1, t: 0, friends: [], leaving: [], idle: 0, hop: 0, asked: 0 }
+export const START: Scene = { tick: 0, x: -1, way: 1, act: 'read', phase: 'walk', goal: 0, facing: 1, t: 0, friends: [], leaving: [], idle: 0, hop: 0, asked: 0, place: 'land', from: 'land', wipe: 0, seen: [] }
 
 const isWinter = (w: World) => w.month === 12 || w.month <= 2
 export const skyAt = (hour: number, month: number): Sky => {
@@ -65,7 +76,7 @@ export const choices = (w: World): string[] =>
   Object.keys(ACTS).filter(name => {
     const act = ACTS[name]!
 
-    return name !== 'sleep' && (!act.winterOnly || isWinter(w)) && reach(name, 1, w.columns) && (w.isWorking ? act.isWork || name === w.hint : !act.isWork)
+    return name !== 'sleep' && (!act.winterOnly || isWinter(w)) && reach(name, 1, w.columns) && (w.isWorking ? act.isWork || name === w.hint : !act.isWorkOnly)
   })
 
 const heading = (s: Scene, name: string, w: World, random: () => number): Scene => {
@@ -75,14 +86,22 @@ const heading = (s: Scene, name: string, w: World, random: () => number): Scene 
   // a real walk between two scenes, where there is room for one
   if (Math.abs(goal - s.x) < 12) goal = Math.abs(high - s.x) > Math.abs(low - s.x) ? high : low
 
-  return { ...s, act: name, phase: 'walk', goal, facing, t: 0, friends: [], leaving: [...s.leaving, ...s.friends.map(f => ({ ...f, way: -f.way as Way }))] }
+  const place = ACTS[name]!.place ?? 'land'
+  const change = place === s.place ? {} : { place, from: s.place, wipe: s.x < 0 ? 0 : WIPE }
+
+  return { ...s, ...change, act: name, phase: 'walk', goal, facing, t: 0, friends: [], leaving: [...s.leaving, ...s.friends.map(f => ({ ...f, way: -f.way as Way }))], seen: [...s.seen.slice(-63), name] }
 }
 
 const pick = (s: Scene, w: World, random: () => number): Scene => {
   const list = choices(w)
-  const others = list.filter(name => name !== s.act)
-  const from = others.length ? others : list.length ? list : ['read']
-  const name = w.isWorking && s.act !== w.hint && from.includes(w.hint) && random() < 0.5 ? w.hint : from[Math.floor(random() * from.length)]!
+  // a scene waits for two thirds of the others to have played
+  const seen = s.seen.filter(name => list.includes(name))
+  const recent = new Set(seen.slice(Math.max(0, seen.length - Math.floor((list.length * 2) / 3))))
+  const fresh = list.filter(name => !recent.has(name))
+  const from = fresh.length ? fresh : list.length ? list : ['read']
+  // what suits the tool comes back sooner
+  const suits = w.isWorking && list.includes(w.hint) && !s.seen.slice(-HINT_GAP).includes(w.hint)
+  const name = suits && random() < 0.5 ? w.hint : from[Math.floor(random() * from.length)]!
 
   return heading(s, name, w, random)
 }
@@ -104,7 +123,7 @@ const toward = (f: Friend): Friend => ({ ...f, x: f.x + Math.sign(f.goal - f.x) 
 /** One tick later. */
 export const step = (s: Scene, w: World, random: () => number): Scene => {
   const next: Scene = {
-    ...s, tick: s.tick + 1, hop: Math.max(0, s.hop - 1), idle: w.isWorking ? 0 : s.idle + 1,
+    ...s, tick: s.tick + 1, hop: Math.max(0, s.hop - 1), wipe: Math.max(0, s.wipe - 1), idle: w.isWorking ? 0 : s.idle + 1,
     leaving: s.leaving.map(f => ({ ...f, x: f.x + f.way })).filter(f => f.x > -2 * HALF && f.x < w.columns + 2 * HALF),
   }
   if (s.x < 0 || s.x >= w.columns) return pick({ ...next, x: Math.floor(w.columns / 2), friends: [] }, w, random)
@@ -127,40 +146,30 @@ export const still = (w: World): Scene => ({ ...START, tick: 1, x: Math.floor(w.
 export const isAsleep = (s: Scene) => s.act === 'sleep' && s.phase === 'play'
 export const hopped = (s: Scene): Scene => ({ ...s, hop: HOP, idle: 0 })
 
-let kept: { key: string; c: Canvas } | null = null
-
-const setting = (w: World): Canvas => {
-  const key = [w.columns, w.rows, w.hour, w.month].join()
-  if (kept?.key !== key)
-    kept = { key, c: backdrop(w.columns, w.rows * 2, { sky: skyAt(w.hour, w.month), isWinter: isWinter(w) }) }
-
-  return { ...kept.c, pixels: kept.c.pixels.slice(), glyphs: new Map() }
-}
-
 /** The picture as rows of cells. */
 export const picture = (s: Scene, w: World): Run[][] => {
-  const c = setting(w)
+  const weather = { sky: skyAt(w.hour, w.month), isWinter: isWinter(w) }
+  const hasGarland = w.month === 12 && w.rows >= TALL && s.place === 'land' && !s.wipe
+  const top = w.month === 12 && w.rows >= TALL ? 4 : 1
+  const behind = (place: Place) => view(place, w.columns, w.rows * 2, weather, s.tick, top)
+
+  const c = s.wipe ? wipe(behind(s.place), behind(s.from), 1 - s.wipe / (WIPE + 1), s.place !== 'land') : behind(s.place)
   const floor = c.height - GROUND + 1
   const at = (x: number, way: Way): Brush => ({ c, x, way, floor })
   const me = at(s.x, s.phase === 'walk' ? s.way : s.facing)
   const mine: Actor = { skin: w.skin, shade: 0 }
   const foot = (x: number) => Math.floor(Math.abs(x) / 2) % 2
 
-  const hasGarland = w.month === 12 && w.rows >= TALL
-  const top = hasGarland ? 4 : 1
-
-  heavens(c, s.tick, skyAt(w.hour, w.month), top)
-  if (isWinter(w)) snowfall(c, s.tick, top)
   for (const f of s.leaving) clawd(at(f.x, f.way), f.who, { step: foot(f.x), look: 1 })
 
   const lift = s.hop > 0 ? 3 - Math.abs((s.hop % 6) - 3) : 0
-  if (s.phase === 'play' && !s.hop) ACTS[s.act]!.draw(s.t, { tick: s.tick, isWinter: isWinter(w), me, mine, friends: s.friends.map(f => ({ b: at(f.x, f.way), who: f.who })) })
+  if (s.phase === 'play' && !s.hop) ACTS[s.act]!.draw(s.t, { tick: s.tick, ...weather, top: floor - 1, me, mine, friends: s.friends.map(f => ({ b: at(f.x, f.way), who: f.who })) })
   else {
     clawd(me, mine, { step: s.phase === 'walk' ? foot(s.x) : 0, look: 1, lift, isBlinking: s.tick % 41 < 2, front: s.phase === 'gather' && s.tick % 8 < 4 ? 'up' : 'down' })
     for (const f of s.friends) clawd(at(f.x, f.way), f.who, { step: foot(f.x), look: 1 })
     if (s.hop) for (const [x, y] of [[7, 9], [9, 9], [7, 8], [8, 8], [9, 8], [8, 7]] as const) spot(me, x, y + lift, 'r')
   }
-  if (hasGarland) garland(c, s.tick, kept!.c)
+  if (hasGarland) garland(c, s.tick, scenery('land', w.columns, w.rows * 2, weather))
 
   return rows(c)
 }
